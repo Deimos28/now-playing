@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Now Playing — POV card maker</title>
+<style>
+  :root{
+    --bg:#eceae6;
+    --panel:#ffffff;
+    --ink:#1b1c1e;
+    --muted:#6c6f76;
+    --line:#e3e1dc;
+    --accent:#3a3d44;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+    background:var(--bg);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+    padding:18px 16px 40px;
+  }
+  .wrap{max-width:760px;margin:0 auto}
+  header{margin:4px 2px 18px}
+  h1{font-size:19px;font-weight:650;letter-spacing:-.01em;margin:0 0 4px}
+  header p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.45}
+
+  .stage{
+    background:#000;
+    border-radius:var(--radius);
+    overflow:hidden;
+    display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--line);
+    min-height:200px;
+  }
+  .stage canvas{display:block;width:100%;height:auto}
+
+  .controls{margin-top:18px;display:grid;gap:14px}
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:14px 14px 16px;
+  }
+  .row{display:grid;gap:12px}
+  @media(min-width:560px){ .row.two{grid-template-columns:1fr 1fr} }
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:0 0 6px;letter-spacing:.01em}
+  input[type=text]{
+    width:100%;font:inherit;font-size:15px;color:var(--ink);
+    background:#f7f6f3;border:1px solid var(--line);border-radius:10px;
+    padding:11px 12px;outline:none;-webkit-appearance:none;
+  }
+  input[type=text]:focus{border-color:#b9b6af;background:#fff}
+
+  .file{
+    display:flex;align-items:center;gap:10px;
+    background:#f7f6f3;border:1px solid var(--line);border-radius:10px;
+    padding:9px 10px;font-size:13.5px;color:var(--muted);cursor:pointer;
+  }
+  .file:active{background:#f0eee9}
+  .file b{color:var(--ink);font-weight:600}
+  .file input{display:none}
+  .file .thumb{width:34px;height:34px;border-radius:7px;background:#ddd9d2;flex:none;object-fit:cover}
+
+  .slider label{display:flex;justify-content:space-between}
+  .slider label span{color:var(--ink);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent);margin:2px 0 0}
+
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f7f6f3}
+  .seg button{font:inherit;font-size:13.5px;font-weight:600;border:0;background:transparent;color:var(--muted);padding:9px 16px;cursor:pointer}
+  .seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+
+  .download{
+    width:100%;font:inherit;font-size:15px;font-weight:650;
+    background:var(--ink);color:#fff;border:0;border-radius:11px;
+    padding:14px;cursor:pointer;letter-spacing:.01em;
+    transition:opacity .15s;
+  }
+  .download:active{opacity:.85}
+  .download:disabled{opacity:.4;cursor:default}
+  .hint{font-size:12px;color:var(--muted);text-align:center;margin:2px 0 0}
+
+  .artcell{display:grid;gap:8px;align-content:start}
+  .ghost{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#f7f6f3;border:1px solid var(--line);border-radius:9px;padding:9px 10px;cursor:pointer}
+  .ghost:active{background:#efece7}
+  .ghost:disabled{opacity:.5;cursor:default}
+  .status{margin:0;font-size:11.5px;color:var(--muted);min-height:14px;line-height:1.35}
+  .status.err{color:#a23b2d}
+  .status.ok{color:#3a7d44}
+
+  .debug{padding:10px 14px 14px}
+  .debug summary{font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;list-style:none;padding:2px}
+  .debug summary::-webkit-details-marker{display:none}
+  .debug summary::before{content:'▸ ';color:#aaa}
+  .debug[open] summary::before{content:'▾ '}
+  .debuglog{margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#3a3d44;background:#f7f6f3;border:1px solid var(--line);border-radius:9px;padding:10px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Now Playing card maker</h1>
+    <p>Drop in a photo and your track. It renders the frosted media card onto the image — download a clean PNG, no screenshots.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="canvas" width="1080" height="1440"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="card row two">
+      <label class="file" style="margin:0">
+        <span id="photoThumb" class="thumb"></span>
+        <span>Photo · <b id="photoName">choose…</b></span>
+        <input id="photo" type="file" accept="image/*" />
+      </label>
+      <div class="artcell">
+        <label class="file" style="margin:0">
+          <span id="artThumb" class="thumb"></span>
+          <span>Album art · <b id="artName">optional</b></span>
+          <input id="art" type="file" accept="image/*" />
+        </label>
+        <button id="fetchArt" class="ghost" type="button">Fetch from title + artist</button>
+        <input id="artUrl" type="text" placeholder="…or paste an image URL" style="font-size:13.5px" />
+        <button id="useUrl" class="ghost" type="button">Use image URL</button>
+        <p id="artStatus" class="status"></p>
+      </div>
+    </div>
+
+    <div class="card row two">
+      <div>
+        <label for="title">Title</label>
+        <input id="title" type="text" value="the last great american dynasty" />
+      </div>
+      <div>
+        <label for="artist">Artist</label>
+        <input id="artist" type="text" value="Taylor Swift" />
+      </div>
+    </div>
+
+    <div class="card row two">
+      <div>
+        <label for="length">Track length</label>
+        <input id="length" type="text" value="3:51" inputmode="numeric" />
+      </div>
+      <div class="slider">
+        <label for="progress">Progress <span id="progressVal">92%</span></label>
+        <input id="progress" type="range" min="0" max="100" value="92" />
+      </div>
+    </div>
+
+    <div class="card row two">
+      <div class="slider">
+        <label for="size">Card width <span id="sizeVal">62%</span></label>
+        <input id="size" type="range" min="42" max="92" value="62" />
+      </div>
+      <div>
+        <label>Playback</label>
+        <div class="seg" role="group" aria-label="Playback state">
+          <button id="btnPause" aria-pressed="true">Pause</button>
+          <button id="btnPlay" aria-pressed="false">Play</button>
+        </div>
+      </div>
+    </div>
+
+    <button id="download" class="download" disabled>Download PNG</button>
+    <p class="hint">Add a photo to enable download.</p>
+
+    <details class="debug card">
+      <summary>Debug log</summary>
+      <div id="debuglog" class="debuglog">No activity yet. Tap “Fetch from title + artist” to test.</div>
+      <button id="copyLog" class="ghost" type="button" style="margin-top:10px">Copy log</button>
+    </details>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const ctx = canvas.getContext('2d');
+
+/* ---------- debug log ---------- */
+const LOG=[];
+function log(m){
+  const t=new Date().toLocaleTimeString();
+  LOG.push('['+t+'] '+m);
+  const e=$('debuglog'); if(e){ e.textContent=LOG.join('\n'); e.scrollTop=e.scrollHeight; }
+}
+document.addEventListener('securitypolicyviolation', ev=>{
+  log('⛔ CSP blocked '+ev.effectiveDirective+' → '+String(ev.blockedURI||'').slice(0,90));
+});
+
+const state = {
+  photo:null, art:null, artTainted:false,
+  title:$('title').value, artist:$('artist').value,
+  length:231, progress:0.92, size:0.62, playing:false
+};
+
+/* ---------- helpers ---------- */
+function parseTime(str){
+  const m = String(str).trim().match(/^(\d+):([0-5]?\d)$/);
+  if(m) return (+m[1])*60 + (+m[2]);
+  const n = parseInt(str,10);
+  return isNaN(n)?0:n;
+}
+function fmt(sec){
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec/60), s = sec%60;
+  return m + ':' + String(s).padStart(2,'0');
+}
+function roundRect(c,x,y,w,h,r){
+  r = Math.min(r, w/2, h/2);
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+function loadFile(file, cb){
+  const r = new FileReader();
+  r.onload = () => { const img = new Image(); img.onload = ()=>cb(img); img.src = r.result; };
+  r.readAsDataURL(file);
+}
+function coverDraw(c,img,x,y,w,h){
+  const ir = img.width/img.height, fr = w/h;
+  let dw,dh,dx,dy;
+  if(ir>fr){ dh=h; dw=h*ir; dx=x-(dw-w)/2; dy=y; }
+  else{ dw=w; dh=w/ir; dx=x; dy=y-(dh-h)/2; }
+  c.drawImage(img,dx,dy,dw,dh);
+}
+
+/* ---------- icon drawers (generic, line/solid) ---------- */
+function tri(c,cx,cy,s,dir){ // dir: 1 right, -1 left
+  c.beginPath();
+  c.moveTo(cx + dir*s*0.5, cy);
+  c.lineTo(cx - dir*s*0.5, cy - s*0.55);
+  c.lineTo(cx - dir*s*0.5, cy + s*0.55);
+  c.closePath(); c.fill();
+}
+function drawSkip(c,cx,cy,s,dir){ // double triangle + bar
+  tri(c,cx - dir*s*0.32,cy,s*0.78,dir);
+  tri(c,cx + dir*s*0.45,cy,s*0.78,dir);
+  c.fillRect(cx + dir*s*0.84 - (dir<0? s*0.14:0), cy - s*0.43, s*0.14, s*0.86);
+}
+function drawPause(c,cx,cy,s){
+  const w=s*0.26, h=s*1.0, g=s*0.24;
+  c.beginPath(); roundRect(c,cx-g/2-w,cy-h/2,w,h,w*0.4); c.fill();
+  c.beginPath(); roundRect(c,cx+g/2,cy-h/2,w,h,w*0.4); c.fill();
+}
+function drawPlay(c,cx,cy,s){
+  c.beginPath();
+  c.moveTo(cx - s*0.4, cy - s*0.55);
+  c.lineTo(cx + s*0.55, cy);
+  c.lineTo(cx - s*0.4, cy + s*0.55);
+  c.closePath(); c.fill();
+}
+function drawStar(c,cx,cy,r,lw){
+  c.save(); c.lineWidth=lw; c.lineJoin='round';
+  c.beginPath();
+  for(let i=0;i<10;i++){
+    const rad = i%2? r*0.42 : r;
+    const a = -Math.PI/2 + i*Math.PI/5;
+    const x=cx+Math.cos(a)*rad, y=cy+Math.sin(a)*rad;
+    i?c.lineTo(x,y):c.moveTo(x,y);
+  }
+  c.closePath(); c.stroke(); c.restore();
+}
+function drawHeadphones(c,cx,cy,s,lw){
+  c.save(); c.lineWidth=lw; c.lineCap='round'; c.lineJoin='round';
+  const r=s*0.62;
+  c.beginPath(); c.arc(cx,cy,r,Math.PI*1.05,Math.PI*1.95); c.stroke(); // headband
+  // ear cups
+  const ex=Math.cos(Math.PI*1.05)*r, ey=Math.sin(Math.PI*1.05)*r;
+  const ex2=Math.cos(Math.PI*1.95)*r, ey2=Math.sin(Math.PI*1.95)*r;
+  c.beginPath(); roundRect(c,cx+ex-s*0.13,cy+ey-s*0.05,s*0.26,s*0.42,s*0.1); c.fill();
+  c.beginPath(); roundRect(c,cx+ex2-s*0.13,cy+ey2-s*0.05,s*0.26,s*0.42,s*0.1); c.fill();
+  c.restore();
+}
+function drawBars(c,x,y,s,col){ // now-playing waveform glyph
+  c.fillStyle=col;
+  const hs=[0.5,0.85,0.35,0.7], bw=s*0.14, g=s*0.1;
+  hs.forEach((h,i)=>{
+    const bh=s*h;
+    c.beginPath(); roundRect(c, x+i*(bw+g), y+s*0.5-bh, bw, bh, bw*0.4); c.fill();
+  });
+}
+
+/* faded title text rendered via offscreen mask so it fades to the frosted bg */
+const off = document.createElement('canvas');
+const offc = off.getContext('2d');
+function drawFadedText(c, text, x, y, maxW, font, color){
+  c.save(); c.font=font; c.textBaseline='alphabetic'; c.fillStyle=color;
+  const w = c.measureText(text).width;
+  if(w<=maxW){ c.textAlign='left'; c.fillText(text,x,y); c.restore(); return; }
+  const pad = 12, fade = Math.min(maxW*0.28, 90);
+  off.width = Math.ceil(maxW)+pad; off.height = Math.ceil(parseInt(font)*1.6)+pad;
+  offc.clearRect(0,0,off.width,off.height);
+  offc.font=font; offc.fillStyle=color; offc.textBaseline='middle'; offc.textAlign='left';
+  offc.fillText(text, 0, off.height/2);
+  // erase right edge into a fade
+  offc.globalCompositeOperation='destination-out';
+  const g = offc.createLinearGradient(maxW-fade,0,maxW,0);
+  g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,1)');
+  offc.fillStyle=g; offc.fillRect(maxW-fade,0,fade+pad,off.height);
+  offc.globalCompositeOperation='source-over';
+  c.drawImage(off, x, y - off.height/2);
+  c.restore();
+}
+
+/* ---------- main render ---------- */
+function render(){
+  // canvas size from photo (capped), else default portrait
+  let W=1080,H=1440;
+  if(state.photo){
+    const cap=1290, scale=Math.min(1, cap/state.photo.width);
+    W=Math.round(state.photo.width*scale);
+    H=Math.round(state.photo.height*scale);
+  }
+  canvas.width=W; canvas.height=H;
+
+  // background
+  if(state.photo){ coverDraw(ctx,state.photo,0,0,W,H); }
+  else{
+    const g=ctx.createLinearGradient(0,0,W,H);
+    g.addColorStop(0,'#c9c2b6'); g.addColorStop(1,'#8d9488');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='rgba(255,255,255,.55)'; ctx.textAlign='center'; ctx.font=`600 ${W*0.03}px sans-serif`;
+    ctx.fillText('add a photo', W/2, H*0.46);
+  }
+
+  // card geometry
+  const cardW = Math.round(W*state.size);
+  const cardH = Math.round(cardW*0.52);
+  const cardX = Math.round((W-cardW)/2);
+  const cardY = Math.round(H - cardH - W*0.045);
+  const r = cardW*0.075;
+
+  // frosted glass: blurred sample of the photo, clipped to the card, plus dark tint
+  ctx.save();
+  roundRect(ctx,cardX,cardY,cardW,cardH,r); ctx.clip();
+  ctx.fillStyle='#11140f'; ctx.fillRect(cardX,cardY,cardW,cardH); // base for blur edges
+  if(state.photo){
+    ctx.filter=`blur(${Math.round(W*0.03)}px)`;
+    ctx.globalAlpha=0.9;
+    coverDraw(ctx,state.photo,0,0,W,H);
+    ctx.filter='none'; ctx.globalAlpha=1;
+  }
+  ctx.fillStyle='rgba(12,15,12,0.46)'; ctx.fillRect(cardX,cardY,cardW,cardH);
+  ctx.fillStyle='rgba(255,255,255,0.04)'; ctx.fillRect(cardX,cardY,cardW,cardH*0.5);
+  ctx.restore();
+  // hairline
+  ctx.save(); ctx.lineWidth=Math.max(1,W*0.0012); ctx.strokeStyle='rgba(255,255,255,0.10)';
+  roundRect(ctx,cardX+0.5,cardY+0.5,cardW-1,cardH-1,r); ctx.stroke(); ctx.restore();
+
+  const pad = cardW*0.06;
+  const white='#ffffff';
+
+  /* --- band 1: album + title/artist + waveform --- */
+  const b1y = cardY+pad;
+  const albS = cardH*0.40;
+  const albX = cardX+pad, albY = b1y;
+  ctx.save();
+  roundRect(ctx,albX,albY,albS,albS,albS*0.14); ctx.clip();
+  if(state.art){ coverDraw(ctx,state.art,albX,albY,albS,albS); }
+  else{
+    ctx.fillStyle='#d8d4cd'; ctx.fillRect(albX,albY,albS,albS);
+    ctx.fillStyle='#b4afa6';
+    ctx.beginPath(); ctx.arc(albX+albS*0.62, albY+albS*0.4, albS*0.07, 0, 7); ctx.fill();
+    ctx.fillRect(albX+albS*0.62, albY+albS*0.18, albS*0.05, albS*0.24);
+  }
+  ctx.restore();
+
+  // waveform top-right
+  const wfS = cardH*0.18;
+  drawBars(ctx, cardX+cardW-pad-wfS*0.9, b1y+ (albS-wfS)/2 - cardH*0.02, wfS, 'rgba(255,255,255,0.9)');
+
+  // text block
+  const txX = albX+albS+cardW*0.05;
+  const txMaxW = (cardX+cardW-pad-wfS*1.1) - txX;
+  const titleSize = cardH*0.135;
+  const artistSize = cardH*0.105;
+  drawFadedText(ctx, state.title, txX, albY+albS*0.42, txMaxW, `600 ${titleSize}px -apple-system,system-ui,sans-serif`, white);
+  ctx.save();
+  ctx.font=`400 ${artistSize}px -apple-system,system-ui,sans-serif`;
+  ctx.fillStyle='rgba(255,255,255,0.62)'; ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  let artist=state.artist;
+  while(ctx.measureText(artist).width>txMaxW && artist.length>1){ artist=artist.slice(0,-1); }
+  if(artist!==state.artist) artist=artist.replace(/\s+\S*$/,'')+'…';
+  ctx.fillText(artist, txX, albY+albS*0.42 + titleSize*0.92);
+  ctx.restore();
+
+  /* --- band 2: progress --- */
+  const elapsed = state.length*state.progress;
+  const remain = state.length-elapsed;
+  const py = cardY + cardH*0.615;
+  const timeSize = cardH*0.085;
+  ctx.font=`500 ${timeSize}px -apple-system,system-ui,sans-serif`;
+  ctx.fillStyle='rgba(255,255,255,0.6)'; ctx.textBaseline='middle';
+  ctx.textAlign='left';  ctx.fillText(fmt(elapsed), cardX+pad, py);
+  ctx.textAlign='right'; ctx.fillText('−'+fmt(remain), cardX+cardW-pad, py);
+
+  const trkX = cardX+pad + ctx.measureText(fmt(elapsed)).width + cardW*0.04;
+  const trkR = cardX+cardW-pad - (ctx.measureText('−'+fmt(remain)).width) - cardW*0.04;
+  const trkW = trkR-trkX, trkH = Math.max(3, cardH*0.022);
+  ctx.fillStyle='rgba(255,255,255,0.22)';
+  roundRect(ctx,trkX,py-trkH/2,trkW,trkH,trkH/2); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.92)';
+  roundRect(ctx,trkX,py-trkH/2,Math.max(trkH,trkW*state.progress),trkH,trkH/2); ctx.fill();
+
+  /* --- band 3: controls --- */
+  const cy = cardY + cardH*0.84;
+  const dim='rgba(255,255,255,0.55)', bright='rgba(255,255,255,0.96)';
+  // five slots
+  const cols=[0.5/5,1.5/5,2.5/5,3.5/5,4.5/5].map(f=>cardX+pad + (cardW-2*pad)*f);
+  const ctrS=cardH*0.16;
+  ctx.strokeStyle=dim; ctx.fillStyle=dim;
+  drawStar(ctx, cols[0], cy, ctrS*0.5, Math.max(1.5,cardH*0.012));
+  ctx.fillStyle=bright; drawSkip(ctx, cols[1], cy, ctrS, -1);
+  ctx.fillStyle=bright; state.playing? drawPlay(ctx,cols[2],cy,ctrS*1.05) : drawPause(ctx,cols[2],cy,ctrS*1.05);
+  ctx.fillStyle=bright; drawSkip(ctx, cols[3], cy, ctrS, 1);
+  ctx.fillStyle=dim; ctx.strokeStyle=dim; drawHeadphones(ctx, cols[4], cy, ctrS*0.7, Math.max(1.6,cardH*0.013));
+
+  $('download').disabled = !state.photo;
+}
+
+/* ---------- wiring ---------- */
+$('photo').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return;
+  $('photoName').textContent='loaded';
+  loadFile(f, img=>{ state.photo=img; $('photoThumb').style.backgroundImage=`url(${img.src})`; $('photoThumb').style.backgroundSize='cover'; render(); });
+});
+$('art').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return;
+  $('artName').textContent='loaded'; setStatus('');
+  loadFile(f, img=>{ state.art=img; state.artTainted=false; $('artThumb').style.backgroundImage=`url(${img.src})`; $('artThumb').style.backgroundSize='cover'; render(); });
+});
+$('title').addEventListener('input', e=>{ state.title=e.target.value; render(); });
+$('artist').addEventListener('input', e=>{ state.artist=e.target.value; render(); });
+$('length').addEventListener('input', e=>{ state.length=parseTime(e.target.value)||1; render(); });
+$('progress').addEventListener('input', e=>{ state.progress=+e.target.value/100; $('progressVal').textContent=e.target.value+'%'; render(); });
+$('size').addEventListener('input', e=>{ state.size=+e.target.value/100; $('sizeVal').textContent=e.target.value+'%'; render(); });
+$('btnPause').addEventListener('click', ()=>{ state.playing=false; $('btnPause').setAttribute('aria-pressed','true'); $('btnPlay').setAttribute('aria-pressed','false'); render(); });
+$('btnPlay').addEventListener('click', ()=>{ state.playing=true; $('btnPlay').setAttribute('aria-pressed','true'); $('btnPause').setAttribute('aria-pressed','false'); render(); });
+
+$('download').addEventListener('click', ()=>{
+  const finish = blob=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download=(state.title||'now-playing').replace(/[^\w-]+/g,'_').slice(0,40)+'.png';
+    a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  try{
+    canvas.toBlob(finish, 'image/png');
+  }catch(e){
+    setStatus('PNG export was blocked by the fetched art (cross-origin). Upload the art file manually to export.','err');
+  }
+});
+
+/* ---------- album art lookup (iTunes Search, JSONP to dodge CORS) ---------- */
+function setStatus(msg,cls){ const e=$('artStatus'); if(!e) return; e.textContent=msg||''; e.className='status'+(cls?(' '+cls):''); }
+
+function jsonp(url){
+  return new Promise((resolve,reject)=>{
+    const cb='itcb_'+Math.random().toString(36).slice(2);
+    const s=document.createElement('script');
+    let done=false;
+    const clean=()=>{ try{delete window[cb];}catch(_){window[cb]=undefined;} s.remove(); };
+    window[cb]=d=>{ done=true; resolve(d); clean(); };
+    s.onerror=()=>{ if(!done){ reject(new Error('network')); clean(); } };
+    s.src=url+(url.includes('?')?'&':'?')+'callback='+cb;
+    setTimeout(()=>{ if(!done){ reject(new Error('timeout (no response)')); clean(); } },7000);
+    document.body.appendChild(s);
+  });
+}
+
+function loadArtURL(url){
+  const ok=img=>{ state.art=img; $('artThumb').style.backgroundImage=`url("${url}")`; $('artThumb').style.backgroundSize='cover'; $('artName').textContent='fetched'; render(); };
+  const cors=new Image(); cors.crossOrigin='anonymous';
+  cors.onload=()=>{ state.artTainted=false; ok(cors); log('   ✓ image loaded (CORS clean — exports fine)'); setStatus('Album art added — ready to download.','ok'); };
+  cors.onerror=()=>{ // fall back: show it, but PNG export may be blocked
+    log('   …CORS load failed, retrying without it');
+    const plain=new Image();
+    plain.onload=()=>{ state.artTainted=true; ok(plain); log('   ⚠ loaded without CORS — PNG export may be blocked'); setStatus('Art added, but it may block PNG export. If download fails, upload the file instead.','err'); };
+    plain.onerror=()=>{ log('   ✗ image failed to load (host may block hotlinking, or img-src CSP)'); setStatus('Could not load that image URL.','err'); };
+    plain.src=url;
+  };
+  cors.src=url;
+}
+
+$('useUrl').addEventListener('click', ()=>{
+  const url=($('artUrl').value||'').trim();
+  if(!/^https?:\/\//.test(url)){ setStatus('Paste a full https:// image link.','err'); return; }
+  log('— loading pasted URL: '+url.slice(0,70));
+  setStatus('Loading artwork…'); loadArtURL(url);
+});
+
+async function itunesLookup(term){
+  const data=await jsonp('https://itunes.apple.com/search?entity=song&limit=1&term='+encodeURIComponent(term));
+  const hit=data && data.results && data.results[0];
+  if(hit && hit.artworkUrl100) return hit.artworkUrl100.replace('100x100bb','600x600bb');
+  throw new Error('no matching track');
+}
+
+async function claudeLookup(title, artist){
+  const prompt='Use web search to find the song "'+title+'" by "'+artist+'" on Apple Music / the iTunes Store, and locate its album cover image URL — a direct link to an image file (usually on mzstatic.com, ending in .jpg). Respond with ONLY a raw JSON object, no markdown or commentary: {"artworkUrl":"<direct image url, or null if not found>"}';
+  const res=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      model:'claude-sonnet-4-6', max_tokens:1000,
+      messages:[{role:'user',content:prompt}],
+      tools:[{type:'web_search_20250305',name:'web_search'}]
+    })
+  });
+  if(!res.ok) throw new Error('API responded '+res.status);
+  const data=await res.json();
+  const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ').trim();
+  log('Claude replied: '+text.slice(0,180));
+  const m=text.match(/\{[^{}]*"artworkUrl"[^{}]*\}/);
+  let obj=null; try{ obj=JSON.parse(m?m[0]:text.replace(/```json|```/g,'').trim()); }catch(_){}
+  let url=obj&&obj.artworkUrl;
+  if(url && /100x100bb/.test(url)) url=url.replace('100x100bb','600x600bb');
+  if(url && /^https?:\/\//.test(url)) return url;
+  throw new Error('no artwork in result');
+}
+
+$('fetchArt').addEventListener('click', async ()=>{
+  const title=(state.title||'').trim(), artist=(state.artist||'').trim();
+  const term=(title+' '+artist).trim();
+  if(!term){ setStatus('Add a title or artist first.','err'); return; }
+  const btn=$('fetchArt'); btn.disabled=true; setStatus('Searching…');
+  log('— fetch art for: "'+term+'"');
+
+  let url=null;
+  try{ log('1) trying iTunes directly…'); url=await itunesLookup(term); log('   ✓ iTunes: '+url.slice(0,70)); }
+  catch(e){ log('   ✗ iTunes: '+(e.message||e)); }
+
+  if(!url){
+    try{ log('2) trying Claude web search…'); url=await claudeLookup(title,artist); log('   ✓ Claude: '+url.slice(0,70)); }
+    catch(e){ log('   ✗ Claude: '+(e.message||e)); }
+  }
+
+  if(url){ setStatus('Loading artwork…'); loadArtURL(url); }
+  else{ setStatus('Couldn’t find artwork — see the debug log, or upload the file.','err'); }
+  btn.disabled=false;
+});
+
+$('copyLog').addEventListener('click', async ()=>{
+  try{ await navigator.clipboard.writeText(LOG.join('\n')); $('copyLog').textContent='Copied'; setTimeout(()=>$('copyLog').textContent='Copy log',1200); }
+  catch(_){ log('(clipboard unavailable — select the text above)'); }
+});
+
+render();
+</script>
+</body>
+</html>
